@@ -11,7 +11,7 @@ import { build } from 'esbuild';
 const src = new URL('../public/src/', import.meta.url);
 const files = [
   'syncClient.js', 'data.jsx', 'chrome.jsx', 'home.jsx', 'workout.jsx',
-  'overlays.jsx', 'settings.jsx', 'tweaks.jsx', 'app.jsx',
+  'overlays.jsx', 'tweaks.jsx', 'app.jsx',
 ];
 
 const unlisted = fs.readdirSync(src).filter(f => !files.includes(f));
