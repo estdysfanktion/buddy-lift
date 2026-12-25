@@ -4,8 +4,8 @@ import { checkPin } from './health.js';
 import { EXERCISE_PROP, computeVolume } from './_shared.js';
 
 // KEEP IN SYNC WITH public/src/data.jsx's DAYS exercise lists.
-// api/*.js (Node ESM) cannot import public/src/*.jsx (in-browser, no build
-// step) so this is necessarily a second copy of the same mapping.
+// api/*.js (Node ESM) cannot import public/src/*.jsx (classic browser
+// scripts) so this is necessarily a second copy of the same mapping.
 // scripts/check-duplication.mjs derives the equivalent map from DAYS and
 // diffs it against this object on every run — it fails loudly on drift.
 export const EXERCISE_TO_DAY = {

@@ -52,8 +52,8 @@ const DAYS = {
 // (seedHistory below), workout.jsx, and overlays.jsx.
 //
 // api/_shared.js carries a byte-for-byte equivalent copy for the API side,
-// since api/*.js (Node ESM) cannot import public/src/*.jsx (in-browser,
-// no build step). scripts/check-duplication.mjs executes both copies over
+// since api/*.js (Node ESM) cannot import public/src/*.jsx (classic
+// browser scripts). scripts/check-duplication.mjs executes both copies over
 // a shared input matrix on every run and fails loudly if they diverge.
 function computeVolume(weight, sets) {
   return weight * sets.reduce((a, b) => a + (b || 0), 0);

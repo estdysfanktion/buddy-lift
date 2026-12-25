@@ -14,7 +14,7 @@ export const EXERCISE_PROP = ' Exercise ';
 // or partially-populated sets array never produces NaN.
 //
 // This mirrors computeVolume() in public/src/data.jsx exactly. The two
-// copies exist because public/src/*.jsx runs in-browser (no build step)
+// copies exist because public/src/*.jsx runs as classic browser scripts
 // and api/*.js runs as Node ESM — they cannot import one another without
 // introducing a bundler. scripts/check-duplication.mjs executes both
 // copies over the same input matrix on every run and fails loudly if they
