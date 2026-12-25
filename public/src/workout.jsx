@@ -8,7 +8,7 @@ function lastSessionFor(history, exerciseName) {
 }
 
 function ActiveWorkoutScreen({
-  accent, dayId, session, onUpdate, onFinishExercise, onPickerOpen, onRestStart,
+  accent, dayId, session, onUpdate, onFinishExercise, onEndWorkout, onPickerOpen, onRestStart,
   cardVariant = 'bubbles', history = [],
 }) {
   const day = DAYS[dayId];
@@ -145,6 +145,16 @@ function ActiveWorkoutScreen({
               }}>{ex.exercise}</div>
             ))}
           </div>
+        </div>
+      )}
+
+      {onEndWorkout && session.exercises.some(hasLoggedSets) && (
+        <div style={{ padding: '20px 20px 0' }}>
+          <button onClick={onEndWorkout} style={{
+            width: '100%', padding: '14px', borderRadius: 14,
+            background: 'transparent', color: BL.text2, border: `1px solid ${BL.line2}`,
+            fontFamily: SANS, fontSize: 15, fontWeight: 600, cursor: 'pointer',
+          }}>End workout</button>
         </div>
       )}
     </div>
