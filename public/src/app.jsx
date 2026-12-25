@@ -148,19 +148,49 @@ function App() {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Live history — fetches from /api/history, falls back to seed
+// Live history — cached copy first, then /api/history, else the seed
 // ─────────────────────────────────────────────────────────────
+function readHistoryCache() {
+  try {
+    return normalizeHistoryCache(JSON.parse(localStorage.getItem(HISTORY_CACHE_KEY)));
+  } catch (e) {
+    return null;
+  }
+}
+
+function clearHistoryCache() {
+  try { localStorage.removeItem(HISTORY_CACHE_KEY); } catch (e) {}
+}
+
 function useHistory() {
-  const [history, setHistory] = useState(HISTORY_SEED);
+  const [cached] = useState(readHistoryCache);
+  const [history, setHistory] = useState(cached?.rows ?? HISTORY_SEED);
+  const latestLoad = useRef(0);
 
-  useEffect(() => {
+  const load = () => {
+    const id = ++latestLoad.current;
     fetch('/api/history', { headers: { 'x-app-pin': localStorage.getItem('bl_pin') || '' } })
-      .then(r => r.json())
-      .then(data => { if (data.ok && data.rows.length > 0) setHistory(data.rows); })
+      .then(r => {
+        if (r.status === 401) clearHistoryCache();
+        return r.json();
+      })
+      .then(data => {
+        // A reply that started before a sync must not replace the newer one.
+        if (id !== latestLoad.current || !data.ok) return;
+        if (!data.rows.length) { clearHistoryCache(); return; }
+        setHistory(data.rows);
+        localStorage.setItem(HISTORY_CACHE_KEY, JSON.stringify(serializeHistoryCache(data.rows)));
+      })
       .catch(() => {});
-  }, []);
+  };
 
-  return history;
+  useEffect(() => { if (!cached?.fresh) load(); }, []);
+
+  // Call after rows were written to Notion. The copy is dropped first, so
+  // closing the app before the reply arrives cannot leave it stale.
+  const refreshHistory = () => { clearHistoryCache(); load(); };
+
+  return { history, refreshHistory };
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -169,7 +199,7 @@ function useHistory() {
 const DAY_IDS = [1, 3, 5];
 
 function FlowPrototype({ cardVariant }) {
-  const history = useHistory();
+  const { history, refreshHistory } = useHistory();
 
   // Manual day override stored in localStorage, falls back to history-derived next day
   const [manualDay, setManualDay] = useState(() => {
@@ -307,7 +337,7 @@ function FlowPrototype({ cardVariant }) {
         cardVariant={cardVariant} history={history}
         onCycleDay={cycleDay} onComplete={onComplete}
         resumeOffer={resumeOffer} onResume={onResume} onDiscard={onDiscard}
-        onSessionFinished={onSessionFinished}
+        onSessionFinished={onSessionFinished} onSynced={refreshHistory}
       />
     </PhoneShell>
   );
@@ -382,7 +412,7 @@ function ResumeWorkoutScreen({ saved, onResume, onDiscard }) {
   );
 }
 
-function WorkoutDemo({ accent, dayId, session, setSession, cardVariant, history = HISTORY_SEED, onCycleDay, onComplete: onCompleteExternal, resumeOffer, onResume, onDiscard, onSessionFinished }) {
+function WorkoutDemo({ accent, dayId, session, setSession, cardVariant, history = HISTORY_SEED, onCycleDay, onComplete: onCompleteExternal, resumeOffer, onResume, onDiscard, onSessionFinished, onSynced }) {
   const [tab, setTab] = useState('workout');
   const [restStart, setRestStart] = useState(0); // triggers banner
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -447,6 +477,7 @@ function WorkoutDemo({ accent, dayId, session, setSession, cardVariant, history 
         session={{ elapsed: review.elapsed || 0, exercises: review.exercises }}
         restored={review}
         liveSync
+        onSynced={onSynced}
         onDone={() => setReview(null)}
         onDiscard={() => { removePending(review.syncId); setReview(null); }}
       />
@@ -460,7 +491,7 @@ function WorkoutDemo({ accent, dayId, session, setSession, cardVariant, history 
   }
 
   if (completed) {
-    return <SummaryScreen accent={liveAccent} dayId={session.dayId} session={session} onDone={() => { setCompleted(false); onCompleteExternal?.(); }} liveSync={typeof window !== 'undefined' && window.location.protocol !== 'file:'} />;
+    return <SummaryScreen accent={liveAccent} dayId={session.dayId} session={session} onSynced={onSynced} onDone={() => { setCompleted(false); onCompleteExternal?.(); }} liveSync={typeof window !== 'undefined' && window.location.protocol !== 'file:'} />;
   }
 
   return (

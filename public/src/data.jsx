@@ -338,6 +338,27 @@ function normalizeActiveSession(raw, now = Date.now()) {
   };
 }
 
+// localStorage key for the last /api/history rows, so a reload shows real
+// history at once and skips the Notion query while the copy is fresh.
+const HISTORY_CACHE_KEY = 'bl_history_cache';
+const HISTORY_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function serializeHistoryCache(rows, now = Date.now()) {
+  return { v: 1, savedAt: now, rows };
+}
+
+// Returns { rows, fresh }, or null when the saved copy is unusable. Rows are
+// checked because a bad copy would otherwise break every launch.
+function normalizeHistoryCache(raw, now = Date.now()) {
+  if (raw?.v !== 1 || !Array.isArray(raw.rows) || raw.rows.length === 0) return null;
+  const usable = raw.rows.every(r =>
+    r && typeof r.date === 'string' && typeof r.exercise === 'string' && DAYS[r.day] && Array.isArray(r.sets)
+  );
+  if (!usable) return null;
+  const age = now - raw.savedAt;
+  return { rows: raw.rows, fresh: age >= 0 && age < HISTORY_CACHE_TTL_MS };
+}
+
 // Seed recent history — ~4 weeks of completed workouts for realism
 function seedHistory() {
   const today = new Date('2026-04-20');
@@ -462,4 +483,5 @@ Object.assign(window, {
   exercisesToSync, newSyncId, settleSyncResponse, handleSyncAttempt,
   seedWeight, elapsedSeconds, buildSession, sessionHasProgress, sessionAfterDayChange,
   serializeActiveSession, normalizeActiveSession,
+  HISTORY_CACHE_KEY, HISTORY_CACHE_TTL_MS, serializeHistoryCache, normalizeHistoryCache,
 });

@@ -407,7 +407,7 @@ const syncsInFlight = new Map();
 // Syncs one queued workout and stores the outcome, even if its screen has
 // closed. Reopening the workout mid-sync joins the running attempt, because
 // a second one could write the same rows to Notion twice.
-function syncPendingWorkout(syncId) {
+function syncPendingWorkout(syncId, onSynced) {
   if (!syncsInFlight.has(syncId)) {
     const attempt = async () => {
       const pending = readPendingQueue().find(p => p.syncId === syncId);
@@ -417,6 +417,7 @@ function syncPendingWorkout(syncId) {
       const queue = readPendingQueue();
       if (result.clear) removePending(syncId);
       else if (queue.some(p => p.syncId === syncId)) writePendingQueue(upsertPending(queue, result.pending));
+      if (result.state !== 'fail') onSynced?.();
       return result;
     };
     syncsInFlight.set(syncId, attempt().finally(() => syncsInFlight.delete(syncId)));
@@ -425,7 +426,7 @@ function syncPendingWorkout(syncId) {
 }
 
 // `restored` is the queued record when reopening an unsynced workout.
-function SummaryScreen({ accent, dayId, session, onDone, onDiscard, liveSync = false, restored = null }) {
+function SummaryScreen({ accent, dayId, session, onDone, onDiscard, onSynced, liveSync = false, restored = null }) {
   const day = DAYS[dayId];
   const totalVol = session.exercises.reduce((a, e) => a + computeVolume(e.weight, e.sets), 0);
   const totalSets = session.exercises.reduce((a, e) => a + e.sets.filter(s => s != null).length, 0);
@@ -464,7 +465,7 @@ function SummaryScreen({ accent, dayId, session, onDone, onDiscard, liveSync = f
   const doSync = async () => {
     setSyncState('syncing');
     try {
-      const result = await syncPendingWorkout(syncId);
+      const result = await syncPendingWorkout(syncId, onSynced);
       setSyncResults(result.view);
       setSyncState(result.state);
     } catch (e) {
