@@ -387,7 +387,8 @@ function VolumeChart({ data, accent }) {
 // ─────────────────────────────────────────────────────────────
 // Post-workout summary
 // ─────────────────────────────────────────────────────────────
-function SummaryScreen({ accent, dayId, session, onDone, liveSync = false, restored = false }) {
+// `onSynced` runs after each sync attempt once any exercise is saved.
+function SummaryScreen({ accent, dayId, session, onDone, onSynced, liveSync = false, restored = false }) {
   const day = DAYS[dayId];
   const totalVol = session.exercises.reduce((a, e) => a + computeVolume(e.weight, e.sets), 0);
   const totalSets = session.exercises.reduce((a, e) => a + e.sets.filter(s => s != null).length, 0);
@@ -446,6 +447,7 @@ function SummaryScreen({ accent, dayId, session, onDone, liveSync = false, resto
       else localStorage.setItem('bl_pending_sync', JSON.stringify(result.pending));
       setSyncResults(result.view);
       setSyncState(result.state);
+      if (result.state !== 'fail') onSynced?.();
     } catch (e) {
       // handleSyncAttempt already catches post failures. This is a bug path:
       // leave the stored workout exactly as it was.
