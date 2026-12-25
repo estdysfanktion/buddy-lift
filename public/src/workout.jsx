@@ -7,9 +7,32 @@ function lastSessionFor(history, exerciseName) {
   return entries[0] || null;
 }
 
+// Live workout time. Owns its one-second tick so only this text re-renders,
+// not the whole app. Used by the workout header and the resume screen.
+function WorkoutClock({ startedAt }) {
+  const [now, setNow] = React.useState(Date.now);
+  React.useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const id = setInterval(tick, 1000);
+    // iOS pauses timers in the background, so catch up on return.
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('focus', tick);
+    window.addEventListener('pageshow', tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('focus', tick);
+      window.removeEventListener('pageshow', tick);
+    };
+  }, [startedAt]);
+  return formatTime(elapsedSeconds(startedAt, now));
+}
+
+// `liveClock={false}` shows session.elapsed as is (the variants canvas).
 function ActiveWorkoutScreen({
   accent, dayId, session, onUpdate, onFinishExercise, onEndWorkout, onPickerOpen, onRestStart,
-  cardVariant = 'bubbles', history = [],
+  cardVariant = 'bubbles', history = [], liveClock = true,
 }) {
   const day = DAYS[dayId];
   const curIdx = session.currentExercise;
@@ -54,7 +77,7 @@ function ActiveWorkoutScreen({
               fontFamily: MONO, fontSize: 11, color: accent, letterSpacing: 1,
             }}>
               <div style={{ width: 6, height: 6, borderRadius: 3, background: accent, boxShadow: `0 0 8px ${accent}` }} />
-              DAY {dayId} · {formatTime(session.elapsed)}
+              DAY {dayId} · {liveClock ? <WorkoutClock startedAt={session.startedAt} /> : formatTime(session.elapsed)}
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <IconBtn onClick={onPickerOpen}>
@@ -678,4 +701,4 @@ function formatTime(s) {
   return `${m}:${String(ss).padStart(2, '0')}`;
 }
 
-Object.assign(window, { ActiveWorkoutScreen });
+Object.assign(window, { ActiveWorkoutScreen, WorkoutClock });

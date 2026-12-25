@@ -240,27 +240,14 @@ function FlowPrototype({ cardVariant }) {
   }, [dayId, resumeOffer]);
 
   useEffect(() => {
-    const tick = () => rawSetSession(s => {
-      const elapsed = elapsedSeconds(s.startedAt);
-      return elapsed === s.elapsed ? s : { ...s, elapsed };
-    });
-    tick();
-    const id = setInterval(tick, 1000);
-    const onFore = () => tick();
     const flush = () => writeRef.current(sessionRef.current);
     const onVis = () => {
       if (document.visibilityState === 'hidden') flush();
-      else onFore();
     };
     document.addEventListener('visibilitychange', onVis);
-    window.addEventListener('focus', onFore);
-    window.addEventListener('pageshow', onFore);
     window.addEventListener('pagehide', flush);
     return () => {
-      clearInterval(id);
       document.removeEventListener('visibilitychange', onVis);
-      window.removeEventListener('focus', onFore);
-      window.removeEventListener('pageshow', onFore);
       window.removeEventListener('pagehide', flush);
     };
   }, []);
@@ -308,6 +295,9 @@ function FlowPrototype({ cardVariant }) {
     persistSuspendedRef.current = true;
     setPersistSuspended(true);
     clearActiveSession();
+    // Freeze the duration for the summary. rawSetSession, because setSession
+    // would save the finished workout as in-progress again.
+    rawSetSession(s => ({ ...s, elapsed: elapsedSeconds(s.startedAt) }));
   };
 
   return (
@@ -326,13 +316,6 @@ function FlowPrototype({ cardVariant }) {
 function ResumeWorkoutScreen({ saved, onResume, onDiscard }) {
   const day = DAYS[saved.dayId];
   const accent = DAY_ACCENTS[saved.dayId].hex;
-  const [elapsed, setElapsed] = useState(() => elapsedSeconds(saved.startedAt));
-  useEffect(() => {
-    const tick = () => setElapsed(elapsedSeconds(saved.startedAt));
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [saved.startedAt]);
 
   const cur = saved.exercises[saved.currentExercise];
   const loggedHere = cur.sets.filter(s => s != null);
@@ -350,7 +333,7 @@ function ResumeWorkoutScreen({ saved, onResume, onDiscard }) {
         fontFamily: MONO, fontSize: 11, color: accent, letterSpacing: 1,
       }}>
         <div style={{ width: 6, height: 6, borderRadius: 3, background: accent, boxShadow: `0 0 8px ${accent}` }} />
-        IN PROGRESS · <span data-testid="resume-clock">{formatTime(elapsed)}</span>
+        IN PROGRESS · <span data-testid="resume-clock"><WorkoutClock startedAt={saved.startedAt} /></span>
       </div>
       <div style={{ fontFamily: SANS, fontSize: 34, fontWeight: 700, letterSpacing: -1, marginBottom: 2, lineHeight: 1.1 }}>
         Still going.
@@ -589,6 +572,7 @@ function VariantsCanvas({ dayId, accent }) {
               onPickerOpen={() => {}}
               onRestStart={() => {}}
               cardVariant={v}
+              liveClock={false}
             />
             <TabBar tab="workout" onTab={() => {}} accent={accent} />
           </PhoneShell>
