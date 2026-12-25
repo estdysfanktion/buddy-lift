@@ -405,15 +405,16 @@ function WorkoutDemo({ accent, dayId, session, setSession, cardVariant, history 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [completed, setCompleted] = useState(false);
 
-  // A finished session that never fully synced survives in localStorage
-  // (written by SummaryScreen). Surface it on launch so it can be retried
-  // or explicitly discarded instead of silently vanishing from the log.
-  const [pendingRestore, setPendingRestore] = useState(() => {
-    try {
-      const p = JSON.parse(localStorage.getItem('bl_pending_sync'));
-      return p && DAYS[p.dayId] && Array.isArray(p.exercises) ? p : null;
-    } catch (e) { return null; }
-  });
+  // Finished workouts that never fully synced. The oldest opens on launch so
+  // it can be retried, kept for later or discarded. The rest stay reachable
+  // from the strip on the Workout tab.
+  const [pendingQueue, setPendingQueue] = useState(readPendingQueue);
+  const [review, setReview] = useState(() => pendingQueue[0] || null);
+  useEffect(() => {
+    const refresh = () => setPendingQueue(readPendingQueue());
+    window.addEventListener('bl-pending-change', refresh);
+    return () => window.removeEventListener('bl-pending-change', refresh);
+  }, []);
 
   const liveAccent = DAY_ACCENTS[session.dayId]?.hex || accent;
 
@@ -425,12 +426,25 @@ function WorkoutDemo({ accent, dayId, session, setSession, cardVariant, history 
     });
   };
 
+  // Goes to the summary with only the exercises that have logged sets.
+  // onSessionFinished runs first: it stops setSession from saving the
+  // finished workout as in-progress again.
+  const completeWorkout = () => {
+    onSessionFinished?.();
+    setRestStart(0);
+    setSession(s => ({ ...s, exercises: s.exercises.filter(hasLoggedSets), currentExercise: 0 }));
+    setCompleted(true);
+  };
+
   const onFinishExercise = () => {
     const result = finishExercise(session);
-    if (result.type === 'complete') {
-      onSessionFinished?.();
-      setCompleted(true);
-    } else setSession(result.session);
+    if (result.type === 'complete') completeWorkout();
+    else setSession(result.session);
+  };
+
+  const onEndWorkout = () => {
+    const logged = session.exercises.filter(hasLoggedSets).length;
+    if (window.confirm(`End workout? ${logged} of ${session.exercises.length} exercises have logged sets. Only those are saved.`)) completeWorkout();
   };
 
   const onSwap = (newName) => {
@@ -442,26 +456,22 @@ function WorkoutDemo({ accent, dayId, session, setSession, cardVariant, history 
     setPickerOpen(false);
   };
 
-  if (pendingRestore && !completed) {
+  if (review && !completed) {
     return (
       <SummaryScreen
-        accent={DAY_ACCENTS[pendingRestore.dayId].hex}
-        dayId={pendingRestore.dayId}
-        session={{
-          elapsed: pendingRestore.elapsed || 0,
-          exercises: pendingRestore.exercises.map(e => ({
-            exercise: e.exercise, weight: e.weight, rest: e.rest, sets: e.sets,
-          })),
-        }}
-        restored
+        accent={DAY_ACCENTS[review.dayId].hex}
+        dayId={review.dayId}
+        session={{ elapsed: review.elapsed || 0, exercises: review.exercises }}
+        restored={review}
         liveSync
-        onDone={() => { localStorage.removeItem('bl_pending_sync'); setPendingRestore(null); }}
+        onDone={() => setReview(null)}
+        onDiscard={() => { removePending(review.syncId); setReview(null); }}
       />
     );
   }
 
   // In-progress restore is offered only when there is no finished workout
-  // waiting to sync. Discarding or retrying that summary is unchanged.
+  // open for review.
   if (resumeOffer && !completed) {
     return <ResumeWorkoutScreen saved={resumeOffer} onResume={onResume} onDiscard={onDiscard} />;
   }
@@ -473,6 +483,29 @@ function WorkoutDemo({ accent, dayId, session, setSession, cardVariant, history 
   return (
     <>
       {tab === 'home' && <HomeScreen accent={accent} dayId={dayId} history={history} onStart={() => setTab('workout')} onCycleDay={onCycleDay} />}
+      {tab === 'workout' && pendingQueue.length > 0 && (
+        <button data-testid="pending-strip" onClick={() => setReview(pendingQueue[0])} style={{
+          flexShrink: 0, padding: '12px 20px', border: 0, borderBottom: `1px solid ${BL.line}`,
+          background: BL.card, color: BL.text, cursor: 'pointer',
+          display: 'flex', justifyContent: 'space-between',
+          fontFamily: SANS, fontSize: 13, fontWeight: 600,
+        }}>
+          <span>{pendingQueue.length} workout{pendingQueue.length === 1 ? '' : 's'} not synced</span>
+          <span style={{ color: accent }}>Open</span>
+        </button>
+      )}
+      {/* Zero-height anchor, so the banner sits below the strip above. */}
+      <div style={{ position: 'relative' }}>
+        {tab === 'workout' && restStart !== 0 && (
+          <RestBanner
+            key={restStart}
+            seconds={parseInt(String(restStart).split(':')[1])}
+            accent={liveAccent}
+            onSkip={() => setRestStart(0)}
+            onAdd={() => setRestStart(Date.now() + ':' + (parseInt(String(restStart).split(':')[1]) + 30))}
+          />
+        )}
+      </div>
       {tab === 'workout' && (
         <ActiveWorkoutScreen
           accent={liveAccent}
@@ -480,6 +513,7 @@ function WorkoutDemo({ accent, dayId, session, setSession, cardVariant, history 
           session={session}
           onUpdate={updateExercise}
           onFinishExercise={onFinishExercise}
+          onEndWorkout={onEndWorkout}
           onPickerOpen={() => setPickerOpen(true)}
           onRestStart={(s) => setRestStart(Date.now() + ':' + s)}
           cardVariant={cardVariant}
@@ -487,16 +521,6 @@ function WorkoutDemo({ accent, dayId, session, setSession, cardVariant, history 
         />
       )}
       {tab === 'history' && <HistoryScreen accent={accent} history={history} />}
-
-      {tab === 'workout' && restStart && (
-        <RestBanner
-          key={restStart}
-          seconds={parseInt(String(restStart).split(':')[1])}
-          accent={liveAccent}
-          onSkip={() => setRestStart(0)}
-          onAdd={() => setRestStart(Date.now() + ':' + (parseInt(String(restStart).split(':')[1]) + 30))}
-        />
-      )}
 
       {pickerOpen && (
         <ExercisePicker
