@@ -51,7 +51,7 @@ function LockScreen({ onUnlock }) {
 
   const submit = async () => {
     try {
-      const res = await fetch('/api/health', { headers: { 'x-app-pin': pin } });
+      const res = await fetch('/api/health?pinOnly=1', { headers: { 'x-app-pin': pin } });
       const data = await res.json();
       if (data.pinOk) {
         localStorage.setItem('bl_pin', pin);
@@ -109,7 +109,7 @@ function App() {
 
   useEffect(() => {
     if (!pin) return;
-    fetch('/api/health', { headers: { 'x-app-pin': pin } })
+    fetch('/api/health?pinOnly=1', { headers: { 'x-app-pin': pin } })
       .then(r => r.json())
       .then(d => { if (d.pinOk) setUnlocked(true); else localStorage.removeItem('bl_pin'); })
       .catch(() => {});
