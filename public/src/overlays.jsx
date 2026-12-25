@@ -177,7 +177,7 @@ function ExercisePicker({ accent, currentExercise, onSwap, onClose }) {
                   Day {d} · {DAYS[d].title}
                 </div>
                 {items.map(ex => (
-                  <div key={ex} onClick={() => onSwap(ex)} style={{
+                  <div key={ex} onClick={() => (ex === currentExercise ? onClose() : onSwap(ex))} style={{
                     padding: '11px 14px', borderRadius: 10, marginBottom: 4,
                     background: ex === currentExercise ? `${accent}1A` : BL.card,
                     border: `1px solid ${ex === currentExercise ? accent : BL.line}`,
@@ -387,8 +387,45 @@ function VolumeChart({ data, accent }) {
 // ─────────────────────────────────────────────────────────────
 // Post-workout summary
 // ─────────────────────────────────────────────────────────────
-// `onSynced` runs after each sync attempt once any exercise is saved.
-function SummaryScreen({ accent, dayId, session, onDone, onSynced, liveSync = false, restored = false }) {
+function readPendingQueue() {
+  try { return parsePendingQueue(localStorage.getItem('bl_pending_sync')); } catch (e) { return []; }
+}
+
+// The event lets WorkoutDemo update its "not synced" strip.
+function writePendingQueue(queue) {
+  if (queue.length) localStorage.setItem('bl_pending_sync', JSON.stringify(queue));
+  else localStorage.removeItem('bl_pending_sync');
+  window.dispatchEvent(new Event('bl-pending-change'));
+}
+
+function removePending(syncId) {
+  writePendingQueue(readPendingQueue().filter(p => p.syncId !== syncId));
+}
+
+const syncsInFlight = new Map();
+
+// Syncs one queued workout and stores the outcome, even if its screen has
+// closed. Reopening the workout mid-sync joins the running attempt, because
+// a second one could write the same rows to Notion twice.
+function syncPendingWorkout(syncId) {
+  if (!syncsInFlight.has(syncId)) {
+    const attempt = async () => {
+      const pending = readPendingQueue().find(p => p.syncId === syncId);
+      if (!pending) throw new Error('This workout is no longer stored on your phone.');
+      const result = await handleSyncAttempt(pending, postSync);
+      // Re-read: other workouts may have been queued, or this one discarded.
+      const queue = readPendingQueue();
+      if (result.clear) removePending(syncId);
+      else if (queue.some(p => p.syncId === syncId)) writePendingQueue(upsertPending(queue, result.pending));
+      return result;
+    };
+    syncsInFlight.set(syncId, attempt().finally(() => syncsInFlight.delete(syncId)));
+  }
+  return syncsInFlight.get(syncId);
+}
+
+// `restored` is the queued record when reopening an unsynced workout.
+function SummaryScreen({ accent, dayId, session, onDone, onDiscard, onSynced, liveSync = false, restored = null }) {
   const day = DAYS[dayId];
   const totalVol = session.exercises.reduce((a, e) => a + computeVolume(e.weight, e.sets), 0);
   const totalSets = session.exercises.reduce((a, e) => a + e.sets.filter(s => s != null).length, 0);
@@ -397,21 +434,23 @@ function SummaryScreen({ accent, dayId, session, onDone, onSynced, liveSync = fa
   // Sync state: 'idle' | 'syncing' | 'ok' | 'partial' | 'fail' | 'demo'
   const [syncState, setSyncState] = React.useState('idle');
   const [syncResults, setSyncResults] = React.useState(null);
+  const [syncId] = React.useState(() => restored?.syncId || newSyncId());
 
   // Persist the finished session before any sync attempt, with the workout's
   // date frozen at completion time. syncId stays constant across retries so
   // rows written before a lost response are recognized and not created again.
   // If sync fails (or never gets tapped) the record survives an app restart
-  // and resurfaces as this same screen on the next launch. Cleared only once
-  // every exercise has synced.
+  // and resurfaces as this same screen on the next launch. Removed only once
+  // every exercise has synced or the athlete discards it.
   React.useEffect(() => {
+    if (restored && syncsInFlight.has(syncId)) doSync();
     if (!liveSync || restored) return;
-    localStorage.setItem('bl_pending_sync', JSON.stringify({
+    writePendingQueue(upsertPending(readPendingQueue(), {
       date: new Date().toISOString().slice(0, 10),
       dayId,
       dayTitle: day.title,
       elapsed: session.elapsed,
-      syncId: newSyncId(),
+      syncId,
       exercises: session.exercises.map(ex => ({
         exercise: ex.exercise,
         weight: ex.weight,
@@ -422,39 +461,18 @@ function SummaryScreen({ accent, dayId, session, onDone, onSynced, liveSync = fa
     }));
   }, []);
 
-  const doSync = React.useCallback(async () => {
-    if (typeof postSync !== 'function' || typeof handleSyncAttempt !== 'function') {
-      setSyncState('fail');
-      setSyncResults([{ ok: false, error: 'Sync is unavailable. This workout is saved on your phone. Tap Retry.' }]);
-      return;
-    }
-    let pending = null;
-    try { pending = JSON.parse(localStorage.getItem('bl_pending_sync')); } catch (e) {}
-    if (!pending?.exercises?.length) {
-      setSyncState('fail');
-      setSyncResults([{ ok: false, error: 'Nothing to sync. This workout is saved on your phone. Tap Retry.' }]);
-      return;
-    }
-    if (!exercisesToSync(pending).length) {
-      localStorage.removeItem('bl_pending_sync');
-      setSyncState('ok');
-      return;
-    }
+  const doSync = async () => {
     setSyncState('syncing');
     try {
-      const result = await handleSyncAttempt(pending, postSync);
-      if (result.clear) localStorage.removeItem('bl_pending_sync');
-      else localStorage.setItem('bl_pending_sync', JSON.stringify(result.pending));
+      const result = await syncPendingWorkout(syncId);
       setSyncResults(result.view);
       setSyncState(result.state);
       if (result.state !== 'fail') onSynced?.();
     } catch (e) {
-      // handleSyncAttempt already catches post failures. This is a bug path:
-      // leave the stored workout exactly as it was.
       setSyncState('fail');
-      setSyncResults([{ ok: false, error: e?.message || 'Sync did not finish. This workout is saved on your phone. Tap Retry.' }]);
+      setSyncResults([{ ok: false, error: e.message }]);
     }
-  }, [restored]);
+  };
 
 
   return (
@@ -545,13 +563,22 @@ function SummaryScreen({ accent, dayId, session, onDone, onSynced, liveSync = fa
           background: accent, color: '#0A0B0D', border: 0,
           fontFamily: SANS, fontSize: 15, fontWeight: 700, cursor: 'pointer',
           letterSpacing: -0.2,
-        }}>{restored && syncState !== 'ok' ? 'Discard workout' : 'Done'}</button>
+        }}>{restored && syncState !== 'ok' ? 'Keep for later' : 'Done'}</button>
+        {restored && syncState !== 'ok' && (
+          <button onClick={() => {
+            if (window.confirm('Delete this workout? Anything not yet in Notion is lost.')) onDiscard();
+          }} style={{
+            width: '100%', padding: '14px', borderRadius: 14, marginTop: 10,
+            background: 'transparent', color: BL.text2, border: `1px solid ${BL.line2}`,
+            fontFamily: SANS, fontSize: 15, fontWeight: 600, cursor: 'pointer',
+          }}>Discard workout</button>
+        )}
       </div>
     </div>
   );
 }
 
-Object.assign(window, { NumberPad, RestBanner, ExercisePicker, HistoryScreen, SummaryScreen });
+Object.assign(window, { NumberPad, RestBanner, ExercisePicker, HistoryScreen, SummaryScreen, readPendingQueue, removePending });
 
 function SyncStrip({ state, results, accent, onSync, onRetry, exerciseCount }) {
   const okCount = results?.filter(r => r.ok).length ?? 0;
@@ -570,7 +597,7 @@ function SyncStrip({ state, results, accent, onSync, onRetry, exerciseCount }) {
     : 'Save to Notion';
 
   const firstError = results?.find(r => !r.ok)?.error;
-  const failDetail = firstError && /saved on your phone/i.test(firstError)
+  const failDetail = firstError && /(saved|no longer stored) on your phone/i.test(firstError)
     ? firstError
     : `${firstError || 'Something went wrong.'} This workout is saved on your phone. Tap Retry.`;
 
