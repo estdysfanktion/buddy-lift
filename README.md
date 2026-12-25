@@ -11,7 +11,8 @@ buddy-lift/
 │   └── health.js      # GET  — verifies token + DB schema
 ├── public/
 │   ├── index.html     # the app
-│   └── src/*.jsx      # React components
+│   ├── src/*.jsx      # React components
+│   └── dist/app.js    # compiled from src/ (generated, not committed)
 ├── package.json
 ├── vercel.json
 └── README.md
@@ -100,5 +101,6 @@ If the phone loses the response (timeout, offline, or a non-OK status with no pe
 ```bash
 cd deploy
 vercel env pull .env.local   # pulls prod env vars locally
+bun run build                # compiles public/src; run again after each edit there
 vercel dev                   # runs the app + functions at http://localhost:3000
 ```

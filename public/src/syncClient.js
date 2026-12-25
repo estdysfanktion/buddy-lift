@@ -1,5 +1,5 @@
 // Browser-side /api/sync fetch. No JSX so tests can run it under Node's vm.
-// Loaded as a classic script before the Babel screens; postSync is global.
+// scripts/build.mjs puts it ahead of the screens, which call postSync directly.
 //
 // Any non-OK response, gateway timeout, or dropped connection rejects with
 // a retryable Error. Callers must leave the pending workout in localStorage

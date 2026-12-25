@@ -2,8 +2,8 @@
 // scripts/check-duplication.mjs
 //
 // buddy-lift has two logic boundaries that genuinely cannot share code
-// without a build step: public/src/*.jsx (in-browser, Babel-standalone,
-// no bundler) and api/*.js (Node ESM, Vercel functions). Where the same
+// as they stand: public/src/*.jsx (classic browser scripts, joined by
+// scripts/build.mjs) and api/*.js (Node ESM, Vercel functions). Where the same
 // logic must exist on both sides, this script loads BOTH real
 // implementations, runs them over a shared input matrix, and fails loudly
 // (non-zero exit) if they ever disagree. Run it after touching either
