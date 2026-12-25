@@ -1,6 +1,6 @@
 // Home screen — streak, week volume, next day, recent activity
 
-function HomeScreen({ accent, dayId, history, onStart, onSettings, onCycleDay }) {
+function HomeScreen({ accent, dayId, history, onStart, onCycleDay }) {
   const day = DAYS[dayId];
   const streak = computeStreak(history);
   const vol = weekVolume(history);
@@ -44,16 +44,9 @@ function HomeScreen({ accent, dayId, history, onStart, onSettings, onCycleDay })
         <div style={{
           display: 'inline-flex', alignItems: 'center', gap: 6,
           fontFamily: MONO, fontSize: 11, color: BL.text3,
-          cursor: onSettings ? 'pointer' : 'default',
-        }} onClick={onSettings}>
+        }}>
           <div style={{ width: 6, height: 6, borderRadius: 3, background: BL.green }} />
           SYNCED 2m
-          {onSettings && (
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ marginLeft: 2 }}>
-              <circle cx="6" cy="6" r="1.6" stroke={BL.text3} strokeWidth="1.2"/>
-              <path d="M6 1v1.5M6 9.5V11M1 6h1.5M9.5 6H11M2.5 2.5l1 1M8.5 8.5l1 1M2.5 9.5l1-1M8.5 3.5l1-1" stroke={BL.text3} strokeWidth="1.2" strokeLinecap="round"/>
-            </svg>
-          )}
         </div>
       </div>
       <div style={{ fontFamily: SANS, fontSize: 28, fontWeight: 700, letterSpacing: -0.6, marginBottom: 20 }}>
