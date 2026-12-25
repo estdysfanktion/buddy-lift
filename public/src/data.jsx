@@ -59,8 +59,31 @@ function computeVolume(weight, sets) {
   return weight * sets.reduce((a, b) => a + (b || 0), 0);
 }
 
-// Applies one /api/sync response to a pending-sync record (the localStorage
-// 'bl_pending_sync' object that survives failed or skipped syncs). results[i]
+// Finished workouts waiting to sync, oldest first, stored under
+// 'bl_pending_sync'. Older versions stored one bare record there, so a lone
+// object still loads. Records from before syncId existed get a fixed id
+// built from their date and day.
+function parsePendingQueue(raw) {
+  let saved = null;
+  try { saved = JSON.parse(raw); } catch (e) {}
+  return (Array.isArray(saved) ? saved : [saved])
+    .filter(p => p && DAYS[p.dayId] && Array.isArray(p.exercises) && p.exercises.length > 0)
+    .map(p => (p.syncId ? p : { ...p, syncId: `legacy-${p.date}-${p.dayId}` }));
+}
+
+// Replaces the record with the same syncId, or adds it at the end.
+function upsertPending(queue, record) {
+  return queue.some(p => p.syncId === record.syncId)
+    ? queue.map(p => (p.syncId === record.syncId ? record : p))
+    : [...queue, record];
+}
+
+function hasLoggedSets(exercise) {
+  return exercise.sets.some(s => s != null);
+}
+
+// Applies one /api/sync response to a pending-sync record (one entry of the
+// 'bl_pending_sync' queue, which survives failed or skipped syncs). results[i]
 // corresponds by position to the i-th exercise that was actually sent — the
 // not-yet-ok ones, in order. An ok flag is never un-set, so a retry only ever
 // re-sends exercises that still failed and can't duplicate synced rows.
@@ -435,6 +458,7 @@ function formatK(n) {
 Object.assign(window, {
   DAYS, DAY_ACCENTS, HISTORY_SEED, ACTIVE_SESSION_KEY,
   nextDayId, computeStreak, weekVolume, formatK, computeVolume, applySyncResults,
+  parsePendingQueue, upsertPending, hasLoggedSets,
   exercisesToSync, newSyncId, settleSyncResponse, handleSyncAttempt,
   seedWeight, elapsedSeconds, buildSession, sessionHasProgress, sessionAfterDayChange,
   serializeActiveSession, normalizeActiveSession,

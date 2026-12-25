@@ -2,6 +2,7 @@
   "name": "buddy-lift",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Buddy Lift — mobile workout logger that syncs to Notion 'Simple Workouts' database.",
   "scripts": {
     "build": "node scripts/build.mjs",

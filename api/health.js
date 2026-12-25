@@ -23,6 +23,9 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: false, pinOk: false, reason: 'wrong_pin' });
   }
 
+  // The lock screen only needs the PIN answer, so skip the Notion round trip.
+  if (req.query?.pinOnly) return res.status(200).json({ pinOk: true });
+
   try {
     const notion = new Client({ auth: process.env.NOTION_TOKEN });
     const db = await notion.databases.retrieve({ database_id: process.env.NOTION_DATABASE_ID });
